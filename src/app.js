@@ -85,7 +85,8 @@ app.onError((e, c) => {
 app.notFound(c => c.html(v.message(tr('Page introuvable'), tr('Vérifiez l’adresse ou scannez à nouveau le code.')), 404));
 
 const rel = p => path.relative(process.cwd(), path.join(ROOT, p)) || '.';
-const files = (root, strip) => serveStatic({ root: rel(root), rewriteRequestPath: p => p.replace(strip, '') });
+// On Vercel these files are served before the app.
+const files = (root, strip) => config.vercel ? (c, next) => next() : serveStatic({ root: rel(root), rewriteRequestPath: p => p.replace(strip, '') });
 app.get('/public/*', files('public', '/public'));
 app.get('/sw.js', files('public', /^(?!)/)); // at the root, so it covers the whole site
 app.get('/lib/jsQR.js', files('node_modules/jsqr/dist', '/lib'));

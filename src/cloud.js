@@ -15,12 +15,14 @@ export const useStore = x => { store = x; }; // tests
 const oneByOne = job => { const r = queue.then(job); queue = r.catch(() => {}); return r; };
 
 // The stored file when it is newer than ours. null: nothing new, or nothing stored yet.
+// The version comes from head(): the one given with the content is written differently, and put() refuses it.
+// It is asked first, so if the file changes in between, our next save is refused instead of erasing the change.
 async function read() {
-  const r = await store.get(FILE, { access: 'private', useCache: false, ...(etag && { ifNoneMatch: etag }) });
-  checked = Date.now();
-  if (!r || r.statusCode === 304 || r.blob.etag === etag) return null;
+  let now; try { now = (await store.head(FILE)).etag; } catch (e) { if (e instanceof blob.BlobNotFoundError) return null; throw e; }
+  checked = Date.now(); if (now === etag) return null;
+  const r = await store.get(FILE, { access: 'private', useCache: false }); if (!r?.stream) throw new Error('The stored database could not be read');
   const bytes = Buffer.from(await new Response(r.stream).arrayBuffer());
-  etag = r.blob.etag; return bytes;
+  etag = now; return bytes;
 }
 async function save() {
   const r = await store.put(FILE, base.dump(), { access: 'private', contentType: 'application/octet-stream', ...(etag ? { allowOverwrite: true, ifMatch: etag } : { allowOverwrite: false }) });

@@ -8,7 +8,9 @@ import path from 'node:path';
 Object.assign(process.env, { NODE_ENV: 'test', VERCEL: '1', VERCEL_ENV: 'production', VERCEL_PROJECT_PRODUCTION_URL: 'site.test', BLOB_READ_WRITE_TOKEN: 'pretend' });
 let bytes = null, version = 0, down = false;
 const store = {
-  get: async (_, o) => { assert.equal(o.access, 'private'); return !bytes ? null : o.ifNoneMatch === `"${version}"` ? { statusCode: 304, blob: { etag: `"${version}"` } } : { statusCode: 200, stream: new Blob([bytes]).stream(), blob: { etag: `"${version}"` } }; },
+  head: async () => { if (!bytes) throw new Error('not found'); return { etag: `"${version}"` }; },
+  // As on Vercel, the version given with the content cannot be used to save.
+  get: async (_, o) => { assert.equal(o.access, 'private'); return { statusCode: 200, stream: new Blob([bytes]).stream(), blob: { etag: `W/"${version}"` } }; },
   put: async (_, b, o) => { assert.equal(o.access, 'private'); if (down) throw new Error('storage down'); if (bytes && o.ifMatch !== `"${version}"`) throw new Error('conflict'); bytes = Buffer.from(b); return { etag: `"${++version}"` }; },
 };
 // Each copy has its own modules and its own folder, like two Vercel machines.
@@ -16,9 +18,11 @@ const copies = [];
 async function copy() {
   const { spawn } = await import('node:child_process');
   const p = spawn(process.execPath, ['--input-type=module', '-e', `
+    import { BlobNotFoundError } from '@vercel/blob';
     import { handle, useStore } from ${JSON.stringify(new URL('../src/cloud.js', import.meta.url).href)};
     let n = 0; const wait = new Map(), ask = (op, ...a) => new Promise((ok, no) => { wait.set(++n, [ok, no]); process.send({ store: op, id: n, a }); });
     useStore({
+      head: f => ask('head', f).catch(e => { throw e.message === 'not found' ? new BlobNotFoundError() : e; }),
       get: async (f, o) => { const r = await ask('get', f, o); return r && { ...r, stream: r.body && new Blob([Buffer.from(r.body, 'base64')]).stream() }; },
       put: (f, b, o) => ask('put', f, b.toString('base64'), o) });
     process.on('message', async m => {
@@ -30,7 +34,7 @@ async function copy() {
   p.on('message', async m => {
     if (m.page) return pages.get(m.page)(m);
     try {
-      let value = m.store === 'get' ? await store.get(...m.a) : await store.put(m.a[0], Buffer.from(m.a[1], 'base64'), m.a[2]);
+      let value = m.store !== 'put' ? await store[m.store](...m.a) : await store.put(m.a[0], Buffer.from(m.a[1], 'base64'), m.a[2]);
       if (value?.stream) value = { statusCode: 200, blob: value.blob, body: Buffer.from(await new Response(value.stream).arrayBuffer()).toString('base64') };
       p.send({ answer: m.id, value });
     } catch (e) { p.send({ answer: m.id, error: e.message }); }
