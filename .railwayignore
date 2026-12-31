@@ -1,0 +1,10 @@
+# Never sent to the online site
+node_modules/
+data/
+.env
+.env.*
+.railway-tool/
+*.log
+*.db
+*.cmd
+test/
