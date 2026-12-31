@@ -1,10 +1,10 @@
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync, existsSync } from 'node:fs';
+import { mkdirSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
 
 if (config.dbFile !== ':memory:') mkdirSync(path.dirname(config.dbFile), { recursive: true });
-export const db = new DatabaseSync(config.dbFile);
+export let db = new DatabaseSync(config.dbFile);
 
 db.exec(`
 PRAGMA journal_mode = WAL;
@@ -289,4 +289,13 @@ export function tx(fn) {
   db.exec('BEGIN IMMEDIATE');
   try { const r = fn(); db.exec('COMMIT'); return r; }
   catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
+// For Vercel (cloud.js): the whole database as one file, to copy it to the storage and back.
+export const dump = () => { db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); return readFileSync(config.dbFile); };
+export function reload(bytes) {
+  db.close(); cache.clear();
+  for (const end of ['-wal', '-shm']) rmSync(config.dbFile + end, { force: true });
+  writeFileSync(config.dbFile, bytes); db = new DatabaseSync(config.dbFile);
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 4000;');
 }

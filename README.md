@@ -50,6 +50,15 @@ Double-click `put-online.cmd`. The first time it opens Railway in the browser (c
 - New accounts get a 30-day trial. When it ends the site stops, and the cards are deleted later if you do nothing.
 - If Railway says "Limited Trial", notifications may not leave: verify the account at https://railway.com/verify.
 
+## Test online with friends (Vercel)
+
+Vercel has no lasting disk, so `src/cloud.js` copies the database to a private Vercel Blob store after each change. Connect a **private** Blob store to the project, then deploy. At the first visit the site creates "Restaurant Grill" and writes the logins **once** in the project's Logs. Anyone who can read those logs can sign in.
+
+- For tests only: the free storage allows 2,000 saves a month, and Vercel's free plan is not for commercial use.
+- Offers that wait for the morning do not leave by themselves, and email and Wallet settings are not kept.
+- Logins lost? Delete `production/app.db` in the store and deploy again: the site starts again, empty.
+- `public/lib` and `public/fonts/barlow`, `condensed` are copies of files from `node_modules`, because Vercel only publishes `public/`.
+
 ## Emails and alerts
 
 In the super admin, **Emails et alertes** explains both, step by step.
